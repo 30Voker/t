@@ -1,0 +1,153 @@
+class Polynomial:
+    def __init__(self, *coeffs):
+        # собираю словарь {степень: коэффициент} из того что передали в конструктор
+        if len(coeffs) == 1:
+            arg = coeffs[0]
+            if isinstance(arg, Polynomial):
+                self.coeffs = dict(arg.coeffs)
+            elif isinstance(arg, dict):
+                self.coeffs = {int(k): v for k, v in arg.items()}
+            elif isinstance(arg, (list, tuple)):
+                self.coeffs = {i: v for i, v in enumerate(arg)}
+            else:
+                self.coeffs = {0: arg}
+        elif len(coeffs) > 1:
+            self.coeffs = {i: v for i, v in enumerate(coeffs)}
+        else:
+            self.coeffs = {0: 0}
+
+        self.coeffs = {int(k): v for k, v in self.coeffs.items()}
+        self._iter_keys = None
+        self._iter_idx = 0
+
+    def degree(self):
+        # возвращаю максимальную степень с ненулевым коэффициентом
+        non_zero = [d for d, c in self.coeffs.items() if c != 0]
+        return max(non_zero) if non_zero else 0
+
+    def __repr__(self):
+        # возвращаю техническую строку вида Polynomial [...]
+        max_deg = max(self.coeffs.keys(), default=0)
+        lst = [self.coeffs.get(i, 0) for i in range(max_deg + 1)]
+        return f"Polynomial {lst}"
+
+    def __str__(self):
+        # собираю читаемый вид многочлена от старшей степени к младшей без нулей и лишних единиц
+        sorted_degs = sorted([d for d, c in self.coeffs.items() if c != 0], reverse=True)
+        if not sorted_degs:
+            return "0"
+
+        terms = []
+        for deg in sorted_degs:
+            coeff = self.coeffs[deg]
+            sign = "+" if coeff > 0 else "-"
+            abs_coeff = abs(coeff)
+            coeff_str = "" if abs_coeff == 1 and deg > 0 else str(abs_coeff)
+
+            if deg == 0:
+                term_str = str(abs_coeff)
+            elif deg == 1:
+                term_str = f"{coeff_str}x"
+            else:
+                term_str = f"{coeff_str}x^{deg}"
+
+            terms.append((sign, term_str))
+
+        res = []
+        for i, (sign, t_str) in enumerate(terms):
+            if i == 0:
+                res.append(f"-{t_str}" if sign == "-" else t_str)
+            else:
+                res.append(f" {sign} {t_str}")
+
+        return "".join(res)
+
+    def __eq__(self, other):
+        # проверяю равенство многочлена другому многочлену или числу
+        if isinstance(other, Polynomial):
+            max_deg = max(max(self.coeffs.keys(), default=0), max(other.coeffs.keys(), default=0))
+            return all(self.coeffs.get(i, 0) == other.coeffs.get(i, 0) for i in range(max_deg + 1))
+        elif isinstance(other, (int, float)):
+            return all(c == 0 if d != 0 else c == other for d, c in self.coeffs.items()) or (not self.coeffs and other == 0)
+        return False
+
+    def __add__(self, other):
+        # складываю многочлен с другим многочленом или числом слева
+        res_coeffs = dict(self.coeffs)
+        if isinstance(other, Polynomial):
+            for d, c in other.coeffs.items():
+                res_coeffs[d] = res_coeffs.get(d, 0) + c
+        elif isinstance(other, (int, float)):
+            res_coeffs[0] = res_coeffs.get(0, 0) + other
+        else:
+            return NotImplemented
+        return Polynomial(res_coeffs)
+
+    def __radd__(self, other):
+        # обрабатываю сложение когда многочлен стоит справа от плюса
+        return self.__add__(other)
+
+    def __neg__(self):
+        # меняю знак у всех коэффициентов на противоположный
+        return Polynomial({d: -c for d, c in self.coeffs.items()})
+
+    def __sub__(self, other):
+        # вычитаю другой многочлен или число из текущего
+        return self + (-other)
+
+    def __rsub__(self, other):
+        # вычитаю многочлен из числа слева
+        return (-self) + other
+
+    def __mul__(self, other):
+        # перемножаю многочлен с другим многочленом или числом слева
+        res_coeffs = {}
+        if isinstance(other, Polynomial):
+            for d1, c1 in self.coeffs.items():
+                for d2, c2 in other.coeffs.items():
+                    res_coeffs[d1 + d2] = res_coeffs.get(d1 + d2, 0) + c1 * c2
+        elif isinstance(other, (int, float)):
+            for d, c in self.coeffs.items():
+                res_coeffs[d] = c * other
+        else:
+            return NotImplemented
+        return Polynomial(res_coeffs)
+
+    def __rmul__(self, other):
+        # обрабатываю умножение когда многочлен стоит справа от знака умножения
+        return self.__mul__(other)
+
+    def __call__(self, x):
+        # считаю значение многочлена в точке x
+        return sum(c * (x ** d) for d, c in self.coeffs.items())
+
+    def der(self, d=1):
+        # беру производную d-го порядка от многочлена
+        if d < 0:
+            raise ValueError("Порядок производной не может быть отрицательным")
+        cur_coeffs = dict(self.coeffs)
+        for _ in range(d):
+            next_coeffs = {}
+            for deg, coeff in cur_coeffs.items():
+                if deg > 0:
+                    next_coeffs[deg - 1] = coeff * deg
+            cur_coeffs = next_coeffs
+        return Polynomial(cur_coeffs)
+
+    def __iter__(self):
+        # готовлю отсортированные степени и сбрасываю счётчик для обхода в цикле
+        self._iter_keys = sorted(self.coeffs.keys())
+        self._iter_idx = 0
+        return self
+
+    def __next__(self):
+        # отдаю следующую пару (степень, коэффициент) при итерации
+        if self._iter_keys is None:
+            self._iter_keys = sorted(self.coeffs.keys())
+            self._iter_idx = 0
+        if self._iter_idx < len(self._iter_keys):
+            deg = self._iter_keys[self._iter_idx]
+            coeff = self.coeffs[deg]
+            self._iter_idx += 1
+            return (deg, coeff)
+        raise StopIteration
